@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Coffee Kiosk - Public</title>
+  <style>
+    :root{
+      --bg:#F7F3EF;
+      --card:#ffffff;
+      --line:#E6DED7;
+      --ink:#2b2b2b;
+      --coffee:#6F4E37;
+      --coffee2:#4B2E2B;
+      --cream:#EFE6DD;
+      --okbg:#EDF5EE;
+      --okbd:#C8E1CC;
+      --oktx:#2E6B3F;
+      --erbg:#FAECEC;
+      --erbd:#E7BABA;
+      --ertx:#8A2E2E;
+    }
+
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    header{
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(247,243,239,.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-inner{
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 16px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+    .brand{
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+    }
+    .brand h1{
+      margin:0;
+      font-size: 18px;
+      letter-spacing:.2px;
+      color: var(--coffee2);
+    }
+    .brand .sub{
+      font-size: 12px;
+      color:#6b625c;
+    }
+    .chip{
+      background: var(--cream);
+      border: 1px solid #D6C8BC;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+      color: var(--coffee2);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .wrap{
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 14px 16px 22px;
+      display:grid;
+      grid-template-columns: 1fr 360px;
+      gap: 14px;
+    }
+    @media (max-width: 980px){
+      .wrap{ grid-template-columns: 1fr; }
+      .cart{ position: relative; top: 0; }
+    }
+
+    /* Left side (kiosk menu) */
+    .menu{
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+    .menu-top{
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      display:flex;
+      gap:10px;
+      flex-wrap: wrap;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .tabs{
+      display:flex;
+      gap:8px;
+      flex-wrap: wrap;
+    }
+    .tab{
+      border: 1px solid #D6C8BC;
+      background: #fff;
+      color: var(--coffee2);
+      font-weight: 900;
+      padding: 8px 10px;
+      border-radius: 999px;
+      cursor:pointer;
+      font-size: 13px;
+    }
+    .tab.active{
+      background: var(--coffee);
+      border-color: var(--coffee);
+      color: #fff;
+    }
+    .search{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex: 1;
+      min-width: 220px;
+      justify-content:flex-end;
+    }
+    .search input{
+      width: min(360px, 100%);
+      padding: 10px 12px;
+      border: 1px solid #D6C8BC;
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .grid{
+      padding: 12px;
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 1100px){ .grid{ grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px){ .grid{ grid-template-columns: 1fr; } }
+
+    .item{
+      border: 1px solid #EADFD6;
+      border-radius: 16px;
+      padding: 12px;
+      cursor:pointer;
+      user-select:none;
+      background: #fff;
+      transition: transform .06s ease, box-shadow .06s ease;
+      display:flex;
+      gap:12px;
+    }
+    .item:active{ transform: scale(.99); }
+    .item:hover{ box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+
+    .thumb{
+      width: 64px; height: 64px;
+      border-radius: 14px;
+      background: var(--cream);
+      border: 1px solid #D6C8BC;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size: 28px;
+    }
+    .item h3{
+      margin:0;
+      font-size: 16px;
+      color: var(--coffee2);
+      font-weight: 950;
+    }
+    .desc{
+      margin-top: 6px;
+      font-size: 12px;
+      color:#6b625c;
+      line-height:1.2;
+    }
+    .price{
+      margin-top: 10px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap: 10px;
+      font-weight: 900;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .addhint{
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--coffee);
+      background: rgba(111,78,55,.08);
+      border: 1px solid rgba(111,78,55,.18);
+      padding: 6px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Right side (cart) */
+    .cart{
+      position: sticky;
+      top: 74px;
+      align-self:start;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow:hidden;
+    }
+    .cart-head{
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .cart-head h2{
+      margin:0;
+      font-size: 16px;
+      color: var(--coffee2);
+      font-weight: 950;
+    }
+    .cart-body{
+      padding: 12px;
+      max-height: 60vh;
+      overflow:auto;
+    }
+    .cart-empty{
+      color:#6b625c;
+      font-size: 13px;
+      padding: 10px;
+      border: 1px dashed #D6C8BC;
+      border-radius: 14px;
+      background: rgba(239,230,221,.35);
+    }
+    .cart-row{
+      border: 1px solid #EADFD6;
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 10px;
+      display:flex;
+      gap:10px;
+      align-items:flex-start;
+      justify-content:space-between;
+    }
+    .cart-row .left{
+      min-width: 0;
+    }
+    .cart-row .name{
+      font-weight: 950;
+      color: var(--coffee2);
+      margin:0;
+      font-size: 14px;
+    }
+    .cart-row .meta{
+      font-size: 12px;
+      color:#6b625c;
+      margin-top: 4px;
+    }
+    .qty-controls{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      margin-top: 8px;
+    }
+    .qbtn{
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      border: 1px solid #D6C8BC;
+      background: var(--cream);
+      color: var(--coffee2);
+      font-weight: 950;
+      cursor:pointer;
+    }
+    .qnum{
+      min-width: 26px;
+      text-align:center;
+      font-weight: 950;
+      color: var(--ink);
+    }
+    .remove{
+      border: 0;
+      background: transparent;
+      color: #8A2E2E;
+      font-weight: 900;
+      cursor:pointer;
+      padding: 6px 8px;
+      border-radius: 10px;
+    }
+    .remove:hover{
+      background: rgba(250,236,236,.9);
+    }
+
+    .cart-foot{
+      padding: 12px;
+      border-top: 1px solid var(--line);
+      display:grid;
+      gap: 10px;
+    }
+    .row2{
+      display:grid;
+      grid-template-columns: 1fr 120px;
+      gap: 10px;
+    }
+    input, textarea, select{
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #D6C8BC;
+      border-radius: 12px;
+      font-size: 14px;
+      background: #fff;
+      outline: none;
+    }
+    textarea{ resize: vertical; min-height: 70px; }
+
+    .checkout{
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .btn{
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-weight: 950;
+      cursor:pointer;
+    }
+    .btn-primary{
+      flex: 1;
+      background: var(--coffee);
+      color: #fff;
+    }
+    .btn-primary:hover{ background: #5c3f2e; }
+    .btn-ghost{
+      background: var(--cream);
+      color: var(--coffee2);
+      border: 1px solid #D6C8BC;
+    }
+
+    .msg { padding: 10px; border-radius: 12px; display: none; font-weight: 800; }
+    .ok { background: var(--okbg); border: 1px solid var(--okbd); color: var(--oktx); }
+    .err { background: var(--erbg); border: 1px solid var(--erbd); color: var(--ertx); }
+
+    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>☕ Coffee Kiosk</h1>
+      <div class="sub">Tap items to add to cart. One-click checkout.</div>
+    </div>
+    <div class="chip" id="cartChip">Cart: 0 items</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- LEFT: MENU -->
+  <section class="menu">
+    <div class="menu-top">
+      <div class="tabs" id="tabs"></div>
+      <div class="search">
+        <input id="search" placeholder="Search menu (e.g., latte)" />
+      </div>
+    </div>
+    <div class="grid" id="menuGrid"></div>
+  </section>
+
+  <!-- RIGHT: CART -->
+  <aside class="cart">
+    <div class="cart-head">
+      <h2>Your order</h2>
+      <button class="btn btn-ghost" id="clearBtn" type="button">Clear</button>
+    </div>
+
+    <div class="cart-body">
+      <div id="cartEmpty" class="cart-empty">Your cart is empty. Tap a menu item to add it here.</div>
+      <div id="cartList"></div>
+    </div>
+
+    <div class="cart-foot">
+      <div class="row2">
+        <div>
+          <label style="font-weight:900;color:var(--coffee2);font-size:12px;">Name (optional)</label>
+          <input id="customerName" placeholder="e.g., Alex" maxlength="40"/>
+        </div>
+        <div>
+          <label style="font-weight:900;color:var(--coffee2);font-size:12px;">Pick-up</label>
+          <select id="pickup">
+            <option value="Takeaway">Takeaway</option>
+            <option value="Dine-in">Dine-in</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label style="font-weight:900;color:var(--coffee2);font-size:12px;">Note (optional)</label>
+        <textarea id="note" placeholder="e.g., oat milk, extra hot" maxlength="140"></textarea>
+      </div>
+
+      <div class="checkout">
+        <button class="btn btn-primary" id="submitBtn" type="button">Place order</button>
+      </div>
+
+      <div id="okMsg" class="msg ok"></div>
+      <div id="errMsg" class="msg err"></div>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+  // ====== Replace with your Firebase config (same in all 3 files) ======
+  const firebaseConfig = {
+    apiKey: "AIzaSyBZKB5kaTFXB4MWeemk0jkedVEFt-BpuOM",
+    authDomain: "coffee-kiosk-4b42b.firebaseapp.com",
+    projectId: "coffee-kiosk-4b42b",
+    storageBucket: "coffee-kiosk-4b42b.firebasestorage.app",
+    messagingSenderId: "232062773872",
+    appId: "1:232062773872:web:018b93de2a335cd15722b5",
+    measurementId: "G-4YZYH70W83"
+  };
+
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // ---- Menu data (edit freely) ----
+  const MENU = [
+    { id:"latte", name:"Latte", cat:"Coffee", emoji:"🥛", desc:"Smooth espresso with steamed milk." },
+    { id:"cap", name:"Cappuccino", cat:"Coffee", emoji:"☁️", desc:"Foamy and balanced." },
+    { id:"americano", name:"Americano", cat:"Coffee", emoji:"☕", desc:"Espresso topped with hot water." },
+    { id:"mocha", name:"Mocha", cat:"Coffee", emoji:"🍫", desc:"Chocolate + espresso + milk." },
+
+    { id:"croissant", name:"Croissant", cat:"Bakery", emoji:"🥐", desc:"Buttery, flaky pastry." },
+    { id:"muffin", name:"Blueberry Muffin", cat:"Bakery", emoji:"🫐", desc:"Soft muffin with blueberries." },
+    { id:"cookie", name:"Choc Cookie", cat:"Bakery", emoji:"🍪", desc:"Crispy edges, chewy center." },
+
+    { id:"water", name:"Water", cat:"Cold", emoji:"💧", desc:"Still water." },
+    { id:"icedlatte", name:"Iced Latte", cat:"Cold", emoji:"🧊", desc:"Cold latte over ice." },
+  ];
+
+  const CATS = ["All", ...Array.from(new Set(MENU.map(x => x.cat)))];
+
+  // ---- State ----
+  let activeCat = "All";
+  let searchText = "";
+  const cart = new Map(); // key=id => {id,name,qty}
+
+  // ---- Elements ----
+  const tabsEl = document.getElementById("tabs");
+  const gridEl = document.getElementById("menuGrid");
+  const searchEl = document.getElementById("search");
+
+  const cartChip = document.getElementById("cartChip");
+  const cartEmpty = document.getElementById("cartEmpty");
+  const cartList = document.getElementById("cartList");
+
+  const customerNameEl = document.getElementById("customerName");
+  const pickupEl = document.getElementById("pickup");
+  const noteEl = document.getElementById("note");
+
+  const submitBtn = document.getElementById("submitBtn");
+  const clearBtn = document.getElementById("clearBtn");
+
+  const okMsg = document.getElementById("okMsg");
+  const errMsg = document.getElementById("errMsg");
+
+  function show(el, text){ el.textContent = text; el.style.display="block"; }
+  function hide(el){ el.style.display="none"; }
+
+  function totalItems(){
+    let n = 0;
+    for (const v of cart.values()) n += v.qty;
+    return n;
+  }
+
+  function setTabButtons(){
+    tabsEl.innerHTML = "";
+    for (const c of CATS){
+      const b = document.createElement("button");
+      b.className = "tab" + (c === activeCat ? " active" : "");
+      b.textContent = c;
+      b.addEventListener("click", () => { activeCat = c; renderMenu(); setTabButtons(); });
+      tabsEl.appendChild(b);
+    }
+  }
+
+  function renderMenu(){
+    gridEl.innerHTML = "";
+    const items = MENU.filter(x => (activeCat==="All" || x.cat===activeCat))
+      .filter(x => (x.name.toLowerCase().includes(searchText) || x.desc.toLowerCase().includes(searchText)));
+
+    for (const it of items){
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `
+        <div class="thumb">${it.emoji}</div>
+        <div style="min-width:0;flex:1;">
+          <h3>${escapeHtml(it.name)}</h3>
+          <div class="desc">${escapeHtml(it.desc)}</div>
+          <div class="price">
+            <span class="addhint">Tap to add</span>
+            <span>${escapeHtml(it.cat)}</span>
+          </div>
+        </div>
+      `;
+      div.addEventListener("click", () => addToCart(it));
+      gridEl.appendChild(div);
+    }
+  }
+
+  function escapeHtml(s){
+    return (s ?? "").toString()
+      .replaceAll("&","&amp;").replaceAll("<","&lt;")
+      .replaceAll(">","&gt;").replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+
+  function addToCart(it){
+    hide(okMsg); hide(errMsg);
+    const existing = cart.get(it.id);
+    if (existing) existing.qty += 1;
+    else cart.set(it.id, { id: it.id, name: it.name, qty: 1 });
+    renderCart();
+  }
+
+  function inc(id){
+    const v = cart.get(id);
+    if (!v) return;
+    v.qty += 1;
+    renderCart();
+  }
+  function dec(id){
+    const v = cart.get(id);
+    if (!v) return;
+    v.qty -= 1;
+    if (v.qty <= 0) cart.delete(id);
+    renderCart();
+  }
+  function removeItem(id){
+    cart.delete(id);
+    renderCart();
+  }
+
+  function renderCart(){
+    const n = totalItems();
+    cartChip.textContent = `Cart: ${n} items`;
+
+    cartList.innerHTML = "";
+    cartEmpty.style.display = n === 0 ? "block" : "none";
+
+    for (const v of cart.values()){
+      const row = document.createElement("div");
+      row.className = "cart-row";
+      row.innerHTML = `
+        <div class="left">
+          <p class="name">${escapeHtml(v.name)}</p>
+          <div class="meta">Tap + / - to adjust</div>
+          <div class="qty-controls">
+            <button class="qbtn" type="button" aria-label="decrease">−</button>
+            <div class="qnum">${v.qty}</div>
+            <button class="qbtn" type="button" aria-label="increase">+</button>
+          </div>
+        </div>
+        <button class="remove" type="button">Remove</button>
+      `;
+      const [minusBtn, plusBtn] = row.querySelectorAll(".qbtn");
+      const removeBtn = row.querySelector(".remove");
+      minusBtn.addEventListener("click", (e)=>{ e.stopPropagation(); dec(v.id); });
+      plusBtn.addEventListener("click", (e)=>{ e.stopPropagation(); inc(v.id); });
+      removeBtn.addEventListener("click", (e)=>{ e.stopPropagation(); removeItem(v.id); });
+      cartList.appendChild(row);
+    }
+  }
+
+  clearBtn.addEventListener("click", ()=>{
+    cart.clear();
+    renderCart();
+    hide(okMsg); hide(errMsg);
+  });
+
+  searchEl.addEventListener("input", ()=>{
+    searchText = searchEl.value.trim().toLowerCase();
+    renderMenu();
+  });
+
+  submitBtn.addEventListener("click", async ()=>{
+    hide(okMsg); hide(errMsg);
+
+    const n = totalItems();
+    if (n === 0) return show(errMsg, "Your cart is empty.");
+
+    const customerName = customerNameEl.value.trim();
+    const pickup = pickupEl.value;
+    const note = noteEl.value.trim();
+
+    // Build a simple order summary string (keeps Staff/Insights code unchanged)
+    const parts = [];
+    for (const v of cart.values()){
+      parts.push(`${v.name} x${v.qty}`);
+    }
+    const itemSummary = parts.join(", ");
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Placing order...";
+
+    try{
+      const docRef = await addDoc(collection(db, "orders"), {
+        item: itemSummary,
+        customerName: customerName || null,
+        quantity: n, // total item count (simple)
+        note: (pickup ? `Pickup: ${pickup}` : "") + (note ? ` | Note: ${note}` : ""),
+        status: "New",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      show(okMsg, `Order placed ✅ Order ID: ${docRef.id}`);
+      cart.clear();
+      renderCart();
+      // keep name/pickup; optional to reset note only
+      noteEl.value = "";
+    }catch(err){
+      console.error(err);
+      show(errMsg, "Failed to place order. Check Firebase config / Firestore rules.");
+    }finally{
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Place order";
+    }
+  });
+
+  // Init
+  setTabButtons();
+  renderMenu();
+  renderCart();
+</script>
+
+</body>
+</html>

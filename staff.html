@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Coffee Staff - Live Order Board</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      margin: 24px;
+      background: #F7F3EF;
+      color: #2b2b2b;
+    }
+    h1 { margin: 0 0 8px; color: #4B2E2B; }
+    .small { color: #6b625c; font-size: 13px; margin: 0 0 14px; }
+    .msg { margin: 10px 0; padding: 10px; border-radius: 10px; display: none; }
+    .err { background: #FAECEC; border: 1px solid #E7BABA; color: #8A2E2E; }
+
+    .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 980px) { .board { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .board { grid-template-columns: 1fr; } }
+
+    .col {
+      background: #ffffff;
+      border: 1px solid #E6DED7;
+      border-radius: 16px;
+      padding: 14px;
+      min-height: 200px;
+    }
+    .col h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #4B2E2B;
+    }
+    .badge {
+      font-size: 12px;
+      background: #EFE6DD;
+      color: #4B2E2B;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #EADFD6;
+      border-radius: 12px;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .meta { font-size: 12px; color: #6b625c; margin-top: 6px; }
+    .title { font-weight: 900; color: #2b2b2b; }
+    .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+    button {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #D6C8BC;
+      background: #EFE6DD;
+      color: #4B2E2B;
+      cursor: pointer;
+      font-weight: 800;
+    }
+    button:hover { background: #E2D4C6; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+
+    .topbar { display:flex; gap:10px; align-items:center; flex-wrap: wrap; margin-bottom: 10px; }
+    .topbar button { border: 0; background: #6F4E37; color: #ffffff; }
+  </style>
+</head>
+<body>
+  <h1>Staff: Live Order Board</h1>
+  <p class="small">Real-time kitchen board. New orders appear instantly without refresh.</p>
+
+  <div class="topbar">
+    <button id="seedBtn" type="button">+ Add Test Order</button>
+    <span class="small">Optional for demo (creates a random New order).</span>
+  </div>
+
+  <div id="errMsg" class="msg err"></div>
+
+  <div class="board">
+    <div class="col">
+      <h2>New <span id="countNew" class="badge">0</span></h2>
+      <div id="listNew"></div>
+    </div>
+    <div class="col">
+      <h2>Preparing <span id="countPreparing" class="badge">0</span></h2>
+      <div id="listPreparing"></div>
+    </div>
+    <div class="col">
+      <h2>Ready <span id="countReady" class="badge">0</span></h2>
+      <div id="listReady"></div>
+    </div>
+    <div class="col">
+      <h2>Collected <span id="countCollected" class="badge">0</span></h2>
+      <div id="listCollected"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    // ====== Replace with your Firebase config (same in all 3 files) ======
+    const firebaseConfig = {
+    apiKey: "AIzaSyBZKB5kaTFXB4MWeemk0jkedVEFt-BpuOM",
+    authDomain: "coffee-kiosk-4b42b.firebaseapp.com",
+    projectId: "coffee-kiosk-4b42b",
+    storageBucket: "coffee-kiosk-4b42b.firebasestorage.app",
+    messagingSenderId: "232062773872",
+    appId: "1:232062773872:web:018b93de2a335cd15722b5",
+    measurementId: "G-4YZYH70W83"
+  };
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import {
+      getFirestore, collection, onSnapshot, query, orderBy,
+      doc, updateDoc, serverTimestamp, addDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const errMsg = document.getElementById("errMsg");
+    const seedBtn = document.getElementById("seedBtn");
+
+    const lists = {
+      New: document.getElementById("listNew"),
+      Preparing: document.getElementById("listPreparing"),
+      Ready: document.getElementById("listReady"),
+      Collected: document.getElementById("listCollected")
+    };
+    const counts = {
+      New: document.getElementById("countNew"),
+      Preparing: document.getElementById("countPreparing"),
+      Ready: document.getElementById("countReady"),
+      Collected: document.getElementById("countCollected")
+    };
+
+    function showError(text) {
+      errMsg.textContent = text;
+      errMsg.style.display = "block";
+    }
+
+    function escapeHtml(s) {
+      return (s ?? "").toString()
+        .replaceAll("&","&amp;").replaceAll("<","&lt;")
+        .replaceAll(">","&gt;").replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    function fmtTime(ts) {
+      try {
+        if (!ts) return "—";
+        const d = ts.toDate ? ts.toDate() : new Date(ts);
+        return d.toLocaleString();
+      } catch { return "—"; }
+    }
+
+    function nextStatus(current) {
+      if (current === "New") return "Preparing";
+      if (current === "Preparing") return "Ready";
+      if (current === "Ready") return "Collected";
+      return null;
+    }
+
+    function renderColumn(status, docs) {
+      const el = lists[status];
+      el.innerHTML = "";
+      counts[status].textContent = String(docs.length);
+
+      for (const d of docs) {
+        const data = d.data();
+        const id = d.id;
+
+        const title = `${escapeHtml(data.item)} × ${Number(data.quantity ?? 1)}`;
+        const name = data.customerName ? ` • ${escapeHtml(data.customerName)}` : "";
+        const note = data.note ? `<div class="meta">Note: ${escapeHtml(data.note)}</div>` : "";
+        const createdAt = fmtTime(data.createdAt);
+
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="title">${title}${name}</div>
+          ${note}
+          <div class="meta">Created: ${createdAt}</div>
+          <div class="meta">Order ID: <span style="font-family: ui-monospace, monospace;">${escapeHtml(id)}</span></div>
+          <div class="btns"></div>
+        `;
+
+        const btns = card.querySelector(".btns");
+        const ns = nextStatus(status);
+
+        if (ns) {
+          const moveBtn = document.createElement("button");
+          moveBtn.textContent = `Move → ${ns}`;
+          moveBtn.addEventListener("click", async () => {
+            moveBtn.disabled = true;
+            try {
+              await updateDoc(doc(db, "orders", id), {
+                status: ns,
+                updatedAt: serverTimestamp()
+              });
+            } catch (err) {
+              console.error(err);
+              showError("Update failed. Check Firestore rules / config.");
+            } finally {
+              moveBtn.disabled = false;
+            }
+          });
+          btns.appendChild(moveBtn);
+        } else {
+          const done = document.createElement("button");
+          done.textContent = "Done";
+          done.disabled = true;
+          btns.appendChild(done);
+        }
+
+        el.appendChild(card);
+      }
+    }
+
+    // Real-time listener (no refresh)
+    const q = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+    onSnapshot(q,
+      (snap) => {
+        errMsg.style.display = "none";
+
+        const byStatus = { New: [], Preparing: [], Ready: [], Collected: [] };
+        snap.forEach((docSnap) => {
+          const st = docSnap.data().status || "New";
+          if (!byStatus[st]) byStatus[st] = [];
+          byStatus[st].push(docSnap);
+        });
+
+        renderColumn("New", byStatus.New);
+        renderColumn("Preparing", byStatus.Preparing);
+        renderColumn("Ready", byStatus.Ready);
+        renderColumn("Collected", byStatus.Collected);
+      },
+      (err) => {
+        console.error(err);
+        showError("Failed to load real-time board. Check Firebase config / Firestore rules.");
+      }
+    );
+
+    // Optional: add a test order quickly
+    seedBtn.addEventListener("click", async () => {
+      seedBtn.disabled = true;
+      try {
+        const items = ["Americano", "Latte", "Cappuccino", "Croissant"];
+        const item = items[Math.floor(Math.random() * items.length)];
+        const quantity = Math.floor(Math.random() * 3) + 1;
+        await addDoc(collection(db, "orders"), {
+          item,
+          customerName: null,
+          quantity,
+          note: null,
+          status: "New",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        console.error(err);
+        showError("Failed to add test order.");
+      } finally {
+        seedBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

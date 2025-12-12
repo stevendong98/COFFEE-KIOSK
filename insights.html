@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Coffee Insights - Live Ops</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #F7F3EF;
+      color: #2b2b2b;
+    }
+    h1 { margin: 0 0 8px; color: #4B2E2B; }
+    .small { color: #6b625c; font-size: 13px; margin: 0 0 14px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+
+    .kpi {
+      background: #ffffff;
+      border: 1px solid #E6DED7;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .kpi .label { font-size: 13px; color: #6F4E37; }
+    .kpi .value { font-size: 34px; font-weight: 950; margin-top: 6px; color: #4B2E2B; }
+
+    .panel {
+      margin-top: 14px;
+      background: #ffffff;
+      border: 1px solid #E6DED7;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .msg { margin-top: 10px; padding: 10px; border-radius: 10px; display: none; background:#FAECEC; border:1px solid #E7BABA; color:#8A2E2E; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; font-size: 14px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12px; color:#6b625c; }
+  </style>
+</head>
+<body>
+  <h1>Insights: Live Operations</h1>
+  <p class="small">Real-time KPIs derived from Firestore. Updates appear instantly without refresh.</p>
+
+  <div id="errMsg" class="msg"></div>
+
+  <div class="grid">
+    <div class="kpi"><div class="label">New</div><div id="kNew" class="value">0</div></div>
+    <div class="kpi"><div class="label">Preparing</div><div id="kPreparing" class="value">0</div></div>
+    <div class="kpi"><div class="label">Ready</div><div id="kReady" class="value">0</div></div>
+    <div class="kpi"><div class="label">Collected</div><div id="kCollected" class="value">0</div></div>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap: wrap;">
+      <div>
+        <div class="label small">Open orders (New + Preparing + Ready)</div>
+        <div id="kOpen" style="font-size:28px; font-weight:950; color:#4B2E2B;">0</div>
+      </div>
+      <div>
+        <div class="label small">Total orders (all statuses)</div>
+        <div id="kTotal" style="font-size:28px; font-weight:950; color:#4B2E2B;">0</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Latest orders (top 8)</th>
+          <th>Status</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody id="latestBody"></tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    // ====== Replace with your Firebase config (same in all 3 files) ======
+    const firebaseConfig = {
+    apiKey: "AIzaSyBZKB5kaTFXB4MWeemk0jkedVEFt-BpuOM",
+    authDomain: "coffee-kiosk-4b42b.firebaseapp.com",
+    projectId: "coffee-kiosk-4b42b",
+    storageBucket: "coffee-kiosk-4b42b.firebasestorage.app",
+    messagingSenderId: "232062773872",
+    appId: "1:232062773872:web:018b93de2a335cd15722b5",
+    measurementId: "G-4YZYH70W83"
+  };
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const errMsg = document.getElementById("errMsg");
+
+    const kNew = document.getElementById("kNew");
+    const kPreparing = document.getElementById("kPreparing");
+    const kReady = document.getElementById("kReady");
+    const kCollected = document.getElementById("kCollected");
+    const kOpen = document.getElementById("kOpen");
+    const kTotal = document.getElementById("kTotal");
+    const latestBody = document.getElementById("latestBody");
+
+    function escapeHtml(s) {
+      return (s ?? "").toString()
+        .replaceAll("&","&amp;").replaceAll("<","&lt;")
+        .replaceAll(">","&gt;").replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    function fmtTime(ts) {
+      try {
+        if (!ts) return "—";
+        const d = ts.toDate ? ts.toDate() : new Date(ts);
+        return d.toLocaleString();
+      } catch { return "—"; }
+    }
+
+    // Listener for KPIs (aggregate in client)
+    const qAll = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+    onSnapshot(qAll,
+      (snap) => {
+        errMsg.style.display = "none";
+
+        const c = { New: 0, Preparing: 0, Ready: 0, Collected: 0 };
+        let total = 0;
+
+        snap.forEach((d) => {
+          total++;
+          const st = d.data().status || "New";
+          if (c[st] === undefined) c[st] = 0;
+          c[st]++;
+        });
+
+        kNew.textContent = c.New || 0;
+        kPreparing.textContent = c.Preparing || 0;
+        kReady.textContent = c.Ready || 0;
+        kCollected.textContent = c.Collected || 0;
+
+        const open = (c.New || 0) + (c.Preparing || 0) + (c.Ready || 0);
+        kOpen.textContent = open;
+        kTotal.textContent = total;
+      },
+      (err) => {
+        console.error(err);
+        errMsg.textContent = "Failed to load insights. Check Firebase config / Firestore rules.";
+        errMsg.style.display = "block";
+      }
+    );
+
+    // Listener for latest orders table (lightweight)
+    const qLatest = query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(8));
+    onSnapshot(qLatest, (snap) => {
+      latestBody.innerHTML = "";
+      snap.forEach((d) => {
+        const data = d.data();
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>
+            <div><strong>${escapeHtml(data.item)} × ${Number(data.quantity ?? 1)}</strong></div>
+            <div class="mono">${escapeHtml(d.id)}</div>
+          </td>
+          <td>${escapeHtml(data.status || "New")}</td>
+          <td>${escapeHtml(fmtTime(data.createdAt))}</td>
+        `;
+        latestBody.appendChild(tr);
+      });
+    });
+  </script>
+</body>
+</html>
